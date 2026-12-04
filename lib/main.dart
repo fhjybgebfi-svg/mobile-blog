@@ -143,7 +143,8 @@ class MainNavigator extends StatefulWidget {
 
 class _MainNavigatorState extends State<MainNavigator> {
   int _currentIndex = 0;
-  final String backendUrl = 'https://backend-mobile-production.up.railway.app'; 
+  // URL FLY.IO UDAH DIMASUKIN DI SINI
+  final String backendUrl = 'https://backend-mobile.fly.dev'; 
   
   late IO.Socket socket;
   String myUserId = ""; 
@@ -167,8 +168,8 @@ class _MainNavigatorState extends State<MainNavigator> {
   bool isInsideSafeZone = true;
   DateTime? lastCrashTime;
 
-  // State Relationship (Tahap 7)
-  String partnerMood = "😐"; // Default mood
+  // State Relationship
+  String partnerMood = "😐";
   DateTime? anniversaryDate;
 
   @override
@@ -252,7 +253,6 @@ class _MainNavigatorState extends State<MainNavigator> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['message']), backgroundColor: Colors.orange));
     });
 
-    // Listeners Tahap 7
     socket.on('receive-mood', (data) {
       setState(() => partnerMood = data['mood']);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Pacar lu update mood: ${data['mood']}"), backgroundColor: Colors.purpleAccent));
@@ -290,7 +290,7 @@ class _MainNavigatorState extends State<MainNavigator> {
       if (permission == LocationPermission.denied) return;
     }
     
-    Geolocator.getPositionStream(locationSettings: const LocationSettings(accuracy: Accuracy.high, distanceFilter: 10)).listen((pos) {
+    Geolocator.getPositionStream(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 10)).listen((pos) {
       setState(() => myLocation = LatLng(pos.latitude, pos.longitude));
       
       if (partnerId != null) {
@@ -355,11 +355,10 @@ class _MainNavigatorState extends State<MainNavigator> {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Ping terkirim!"), backgroundColor: Colors.green));
   }
 
-  // Fungsi Tahap 7
   void sendMood(String mood) {
     if (partnerId == null) return;
     socket.emit('send-mood', {'userId': myUserId, 'partnerId': partnerId, 'mood': mood});
-    setState(() => partnerMood = mood); // Update self
+    setState(() => partnerMood = mood);
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Mood lu udah diupdate!"), backgroundColor: Colors.purpleAccent));
   }
 
@@ -561,8 +560,6 @@ class DashboardScreen extends StatelessWidget {
   final bool isConnected;
   final bool isPaired;
   final VoidCallback onPair;
-  
-  // Tahap 7 props
   final String partnerMood;
   final Function(String) onSetMood;
   final DateTime? anniversaryDate;
@@ -611,7 +608,7 @@ class DashboardScreen extends StatelessWidget {
                               children: [
                                 Text(myName, style: GoogleFonts.inter(fontSize: 22, fontWeight: FontWeight.bold)),
                                 const SizedBox(width: 10),
-                                Text(partnerMood, style: const TextStyle(fontSize: 24)), // Mood Pacar
+                                Text(partnerMood, style: const TextStyle(fontSize: 24)),
                               ],
                             ),
                             const SizedBox(height: 4),
@@ -642,7 +639,6 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ),
                 
-                // Anniversary Card
                 if (anniversaryDate != null) ...[
                   const SizedBox(height: 15),
                   _GlassCard(
@@ -695,7 +691,6 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 15),
                 
-                // --- MOOD SELECTOR ---
                 _GlassCard(
                   child: Column(
                     children: [
@@ -715,7 +710,6 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 15),
 
-                // --- TOMBOL NUDGE, LOVE NOTE & SOS ---
                 Row(
                   children: [
                     Expanded(
