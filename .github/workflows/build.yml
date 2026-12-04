@@ -22,11 +22,10 @@ jobs:
     - name: Set up Flutter
       uses: subosito/flutter-action@v2
       with:
-        flutter-version: '3.22.0'
         channel: 'stable'
 
     - name: Generate missing Android files
-      run: flutter create . --platforms=android
+      run: flutter create --project-name mobile_blog --org com.example .
 
     - name: Get dependencies
       run: flutter pub get
