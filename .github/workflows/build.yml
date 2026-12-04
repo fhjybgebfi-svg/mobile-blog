@@ -31,20 +31,6 @@ jobs:
       run: |
         sed -i '/<application/i \    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.VIBRATE" />' android/app/src/main/AndroidManifest.xml
 
-    - name: Generate Keystore for Release
-      run: |
-        keytool -genkey -v -keystore release.keystore -alias mykey -keyalg RSA -keysize 2048 -validity 10000 -storepass password123 -keypass password123 -dname "CN=PartnerTracker, OU=Dev, O=Example, L=City, S=State, C=ID"
-
-    - name: Configure Release Signing
-      run: |
-        echo "storeFile=../../release.keystore" >> android/key.properties
-        echo "storePassword=password123" >> android/key.properties
-        echo "keyAlias=mykey" >> android/key.properties
-        echo "keyPassword=password123" >> android/key.properties
-        # Modifikasi build.gradle untuk pakai keystore ini
-        sed -i '/signingConfigs {/a \        release {\n            storeFile file("../../release.keystore")\n            storePassword "password123"\n            keyAlias "mykey"\n            keyPassword "password123"\n        }' android/app/build.gradle
-        sed -i 's/signingConfig = signingConfigs.debug/signingConfig = signingConfigs.release/g' android/app/build.gradle
-
     - name: Get dependencies
       run: flutter pub get
 
