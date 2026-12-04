@@ -2,6 +2,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:socket_io_client/socket_io_client.dart' as IO;
+import 'package:geolocator/geolocator.dart';
 
 void main() {
   runApp(const AurlysUIApp());
@@ -23,13 +25,86 @@ class AurlysUIApp extends StatelessWidget {
           displayColor: Colors.white,
         ),
       ),
-      home: const DashboardScreen(),
+      home: const MainNavigator(),
     );
   }
 }
 
-class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+// ==========================================
+// NAVIGATOR UTAMA (Biar tombol bawah bisa diklik)
+// ==========================================
+class MainNavigator extends StatefulWidget {
+  const MainNavigator({super.key});
+
+  @override
+  State<MainNavigator> createState() => _MainNavigatorState();
+}
+
+class _MainNavigatorState extends State<MainNavigator> {
+  int _currentIndex = 0;
+  
+  // Ganti URL ini dengan URL dari Render.com lu
+  final String backendUrl = 'backend-mobile-production.up.railway.app'; 
+  late IO.Socket socket;
+  
+  String myUserId = "user_A"; // Nanti diganti dari sistem Login
+  String partnerId = "user_B"; // Nanti diganti dari hasil Scan QR
+
+  @override
+  void initState() {
+    super.initState();
+    initSocket();
+    startLocationTracking();
+  }
+
+  void initSocket() {
+    socket = IO.io(backendUrl, IO.OptionBuilder().setTransports(['websocket']).build());
+    
+    socket.onConnect((_) {
+      print('Connected to Backend!');
+      socket.emit('join', myUserId);
+    });
+
+    socket.on('receive-location', (data) {
+      print('Lokasi pacar: ${data['lat']}, ${data['lng']}');
+      // Nanti diupdate ke UI State
+    });
+
+    socket.on('receive-message', (data) {
+      print('Pesan masuk: ${data['text']}');
+      // Nanti masukin ke List Chat
+    });
+  }
+
+  void startLocationTracking() async {
+    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) return;
+
+    LocationPermission permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) return;
+    }
+
+    Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 10)
+    ).listen((Position position) {
+      socket.emit('send-location', {
+        'userId': myUserId,
+        'partnerId': partnerId,
+        'lat': position.latitude,
+        'lng': position.longitude,
+        'speed': position.speed * 3.6, // Konversi ke km/h
+      });
+    });
+  }
+
+  final List<Widget> _pages = [
+    const DashboardScreen(),
+    const Center(child: Text("Halaman Lokasi (Maps)")),
+    const Center(child: Text("Halaman Chat")),
+    const Center(child: Text("Halaman Profil")),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -39,242 +114,183 @@ class DashboardScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Text(
-          "Dashboard",
-          style: GoogleFonts.inter(
-            fontWeight: FontWeight.w600,
-            fontSize: 20,
-          ),
-        ),
+        title: Text("Dashboard", style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
         centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () {},
-          )
-        ],
       ),
-      bottomNavigationBar: const GlassBottomNav(),
-      body: Stack(
-        children: [
-          // 1. Background Wallpaper (Kunci efek Temperglass)
-          Positioned.fill(
-            child: Image.network(
-              'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1000&auto=format&fit=crop',
-              fit: BoxFit.cover,
-            ),
-          ),
-          // 2. Overlay Gelap biar teks kebaca
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withOpacity(0.3),
-                    Colors.black.withOpacity(0.7),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // 3. Konten Utama
-          SafeArea(
-            bottom: false,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // --- PROFILE CARD ---
-                  _GlassCard(
-                    child: Row(
-                      children: [
-                        const CircleAvatar(
-                          radius: 35,
-                          backgroundImage: NetworkImage('https://i.pravatar.cc/150?img=32'),
-                        ),
-                        const SizedBox(width: 15),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                "Sarah",
-                                style: GoogleFonts.inter(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  const Icon(Icons.battery_charging_full, color: Colors.greenAccent, size: 16),
-                                  const SizedBox(width: 4),
-                                  Text("82%", style: TextStyle(color: Colors.grey[300], fontSize: 13)),
-                                  const SizedBox(width: 12),
-                                  const Icon(Icons.location_on, color: Colors.pinkAccent, size: 16),
-                                  const SizedBox(width: 4),
-                                  Text("2.4 km", style: TextStyle(color: Colors.grey[300], fontSize: 13)),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.green.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: Colors.greenAccent.withOpacity(0.5)),
-                          ),
-                          child: const Text("Online", style: TextStyle(color: Colors.greenAccent, fontSize: 12)),
-                        )
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-
-                  // --- METRICS GRID (BPM & SPEED) ---
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _GlassCard(
-                          padding: const EdgeInsets.symmetric(vertical: 25),
-                          child: Column(
-                            children: [
-                              const Icon(Icons.favorite, color: Colors.redAccent, size: 35),
-                              const SizedBox(height: 10),
-                              Text("86", style: GoogleFonts.inter(fontSize: 32, fontWeight: FontWeight.bold)),
-                              Text("BPM", style: TextStyle(color: Colors.grey[300], fontSize: 14)),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 15),
-                      Expanded(
-                        child: _GlassCard(
-                          padding: const EdgeInsets.symmetric(vertical: 25),
-                          child: Column(
-                            children: [
-                              const Icon(Icons.speed, color: Colors.blueAccent, size: 35),
-                              const SizedBox(height: 10),
-                              Text("45", style: GoogleFonts.inter(fontSize: 32, fontWeight: FontWeight.bold)),
-                              Text("km/h", style: TextStyle(color: Colors.grey[300], fontSize: 14)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 15),
-
-                  // --- ACTIVITY & NUDGE ---
-                  _GlassCard(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _ActivityIcon(icon: Icons.two_wheeler, label: "Motor", active: true),
-                        _ActivityIcon(icon: Icons.directions_walk, label: "Jalan", active: false),
-                        _ActivityIcon(icon: Icons.night_shelter, label: "Tidur", active: false),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-
-                  // --- MAP PLACEHOLDER / LIVE LOCATION ---
-                  _GlassCard(
-                    padding: EdgeInsets.zero,
-                    child: Container(
-                      height: 180,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(24),
-                        image: const DecorationImage(
-                          image: NetworkImage('https://images.unsplash.com/photo-1524661135-423995f22d0b?q=80&w=600&auto=format&fit=crop'),
-                          fit: BoxFit.cover,
-                          opacity: 0.5,
-                        ),
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          const Icon(Icons.location_on, color: Colors.redAccent, size: 50),
-                          Positioned(
-                            bottom: 15,
-                            left: 15,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.6),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Text("Pantau Lokasi Live", style: TextStyle(fontSize: 12)),
-                            ),
-                          )
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-
-                  // --- QR SETUP ---
-                  _GlassCard(
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          child: QrImageView(
-                            data: 'AURLYS-PAIR-1234',
-                            size: 70,
-                          ),
-                        ),
-                        const SizedBox(width: 15),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text("Terhubung", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                              const SizedBox(height: 4),
-                              Text(
-                                "Scan QR code ini di HP pacar lu untuk sinkronisasi data.",
-                                style: TextStyle(color: Colors.grey[300], fontSize: 12),
-                              ),
-                            ],
-                          ),
-                        )
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 100), // Spacer buat navbar
-                ],
-              ),
-            ),
-          ),
-        ],
+      body: _pages[_currentIndex],
+      bottomNavigationBar: GlassBottomNav(
+        currentIndex: _currentIndex,
+        onTap: (index) {
+          setState(() {
+            _currentIndex = index;
+          });
+        },
       ),
     );
   }
 }
 
 // ==========================================
-// WIDGET KOMPONEN
+// HALAMAN DASHBOARD (Yang tadi lu liat)
 // ==========================================
+class DashboardScreen extends StatelessWidget {
+  const DashboardScreen({super.key});
 
-// Efek Kaca (Temperglass)
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Image.network(
+            'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1000&auto=format&fit=crop',
+            fit: BoxFit.cover,
+          ),
+        ),
+        Positioned.fill(
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.black.withOpacity(0.3), Colors.black.withOpacity(0.7)],
+              ),
+            ),
+          ),
+        ),
+        SafeArea(
+          bottom: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            child: Column(
+              children: [
+                _GlassCard(
+                  child: Row(
+                    children: [
+                      const CircleAvatar(radius: 35, backgroundImage: NetworkImage('https://i.pravatar.cc/150?img=32')),
+                      const SizedBox(width: 15),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text("Sarah", style: GoogleFonts.inter(fontSize: 22, fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                const Icon(Icons.battery_charging_full, color: Colors.greenAccent, size: 16),
+                                const SizedBox(width: 4),
+                                Text("82%", style: TextStyle(color: Colors.grey[300], fontSize: 13)),
+                                const SizedBox(width: 12),
+                                const Icon(Icons.location_on, color: Colors.pinkAccent, size: 16),
+                                const SizedBox(width: 4),
+                                Text("2.4 km", style: TextStyle(color: Colors.grey[300], fontSize: 13)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.green.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Colors.greenAccent.withOpacity(0.5)),
+                        ),
+                        child: const Text("Online", style: TextStyle(color: Colors.greenAccent, fontSize: 12)),
+                      )
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 15),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _GlassCard(
+                        padding: const EdgeInsets.symmetric(vertical: 25),
+                        child: Column(
+                          children: [
+                            const Icon(Icons.favorite, color: Colors.redAccent, size: 35),
+                            const SizedBox(height: 10),
+                            Text("86", style: GoogleFonts.inter(fontSize: 32, fontWeight: FontWeight.bold)),
+                            Text("BPM", style: TextStyle(color: Colors.grey[300], fontSize: 14)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 15),
+                    Expanded(
+                      child: _GlassCard(
+                        padding: const EdgeInsets.symmetric(vertical: 25),
+                        child: Column(
+                          children: [
+                            const Icon(Icons.speed, color: Colors.blueAccent, size: 35),
+                            const SizedBox(height: 10),
+                            Text("45", style: GoogleFonts.inter(fontSize: 32, fontWeight: FontWeight.bold)),
+                            Text("km/h", style: TextStyle(color: Colors.grey[300], fontSize: 14)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 15),
+                _GlassCard(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _ActivityIcon(icon: Icons.two_wheeler, label: "Motor", active: true),
+                      _ActivityIcon(icon: Icons.directions_walk, label: "Jalan", active: false),
+                      _ActivityIcon(icon: Icons.night_shelter, label: "Tidur", active: false),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 15),
+                _GlassCard(
+                  padding: EdgeInsets.zero,
+                  child: Container(
+                    height: 180,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      image: const DecorationImage(
+                        image: NetworkImage('https://images.unsplash.com/photo-1524661135-423995f22d0b?q=80&w=600&auto=format&fit=crop'),
+                        fit: BoxFit.cover,
+                        opacity: 0.5,
+                      ),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        const Icon(Icons.location_on, color: Colors.redAccent, size: 50),
+                        Positioned(
+                          bottom: 15,
+                          left: 15,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(color: Colors.black.withOpacity(0.6), borderRadius: BorderRadius.circular(10)),
+                            child: const Text("Pantau Lokasi Live", style: TextStyle(fontSize: 12)),
+                          ),
+                        )
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 100),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ==========================================
+// WIDGET PENDUKUNG
+// ==========================================
 class _GlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
-
-  const _GlassCard({
-    required this.child,
-    this.padding = const EdgeInsets.all(20),
-  });
+  const _GlassCard({required this.child, this.padding = const EdgeInsets.all(20)});
 
   @override
   Widget build(BuildContext context) {
@@ -285,12 +301,9 @@ class _GlassCard extends StatelessWidget {
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.08), // Transparan
+            color: Colors.white.withOpacity(0.08),
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: Colors.white.withOpacity(0.15),
-              width: 1.5,
-            ),
+            border: Border.all(color: Colors.white.withOpacity(0.15), width: 1.5),
           ),
           child: child,
         ),
@@ -299,17 +312,11 @@ class _GlassCard extends StatelessWidget {
   }
 }
 
-// Ikon Aktivitas
 class _ActivityIcon extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool active;
-
-  const _ActivityIcon({
-    required this.icon,
-    required this.label,
-    required this.active,
-  });
+  const _ActivityIcon({required this.icon, required this.label, required this.active});
 
   @override
   Widget build(BuildContext context) {
@@ -320,34 +327,23 @@ class _ActivityIcon extends StatelessWidget {
           decoration: BoxDecoration(
             color: active ? Colors.orangeAccent.withOpacity(0.2) : Colors.transparent,
             shape: BoxShape.circle,
-            border: Border.all(
-              color: active ? Colors.orangeAccent : Colors.white.withOpacity(0.1),
-              width: 1,
-            ),
+            border: Border.all(color: active ? Colors.orangeAccent : Colors.white.withOpacity(0.1), width: 1),
           ),
-          child: Icon(
-            icon,
-            color: active ? Colors.orangeAccent : Colors.grey,
-            size: 28,
-          ),
+          child: Icon(icon, color: active ? Colors.orangeAccent : Colors.grey, size: 28),
         ),
         const SizedBox(height: 8),
-        Text(
-          label,
-          style: TextStyle(
-            color: active ? Colors.white : Colors.grey,
-            fontSize: 12,
-            fontWeight: active ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
+        Text(label, style: TextStyle(color: active ? Colors.white : Colors.grey, fontSize: 12, fontWeight: active ? FontWeight.bold : FontWeight.normal)),
       ],
     );
   }
 }
 
-// Bottom Navigation Bar Kaca
+// Navbar yang udah dibikin interaktif
 class GlassBottomNav extends StatelessWidget {
-  const GlassBottomNav({super.key});
+  final int currentIndex;
+  final Function(int) onTap;
+
+  const GlassBottomNav({super.key, required this.currentIndex, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -355,13 +351,7 @@ class GlassBottomNav extends StatelessWidget {
       margin: const EdgeInsets.only(left: 20, right: 20, bottom: 20),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(30),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.3),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          )
-        ],
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 10))],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(30),
@@ -377,10 +367,10 @@ class GlassBottomNav extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _NavItem(icon: Icons.home_filled, label: "Home", active: true),
-                _NavItem(icon: Icons.map_outlined, label: "Lokasi", active: false),
-                _NavItem(icon: Icons.chat_bubble_outline, label: "Chat", active: false),
-                _NavItem(icon: Icons.person_outline, label: "Profil", active: false),
+                _NavItem(icon: Icons.home_filled, label: "Home", active: currentIndex == 0, onTap: () => onTap(0)),
+                _NavItem(icon: Icons.map_outlined, label: "Lokasi", active: currentIndex == 1, onTap: () => onTap(1)),
+                _NavItem(icon: Icons.chat_bubble_outline, label: "Chat", active: currentIndex == 2, onTap: () => onTap(2)),
+                _NavItem(icon: Icons.person_outline, label: "Profil", active: currentIndex == 3, onTap: () => onTap(3)),
               ],
             ),
           ),
@@ -394,33 +384,23 @@ class _NavItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool active;
+  final VoidCallback onTap;
 
-  const _NavItem({
-    required this.icon,
-    required this.label,
-    required this.active,
-  });
+  const _NavItem({required this.icon, required this.label, required this.active, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(
-          icon,
-          color: active ? Colors.white : Colors.grey[400],
-          size: 24,
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: TextStyle(
-            color: active ? Colors.white : Colors.grey[400],
-            fontSize: 10,
-            fontWeight: active ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
-      ],
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: active ? Colors.white : Colors.grey[400], size: 24),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(color: active ? Colors.white : Colors.grey[400], fontSize: 10, fontWeight: active ? FontWeight.bold : FontWeight.normal)),
+        ],
+      ),
     );
   }
 }
